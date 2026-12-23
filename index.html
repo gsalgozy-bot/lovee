@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مجرة أحبكِ ❤️</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: radial-gradient(circle at 50% 42%, #220312 0%, #090005 58%, #020001 100%);
+            font-family: "Cairo", "Segoe UI", Tahoma, sans-serif;
+            user-select: none;
+            touch-action: none;
+        }
+
+        #scene {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+
+        #scene:active {
+            cursor: grabbing;
+        }
+
+        .hud {
+            position: fixed;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 224, 236, 0.78);
+            font-size: 0.85rem;
+            background: rgba(24, 2, 14, 0.62);
+            border: 1px solid rgba(255, 59, 130, 0.35);
+            padding: 7px 16px;
+            border-radius: 999px;
+            backdrop-filter: blur(6px);
+            pointer-events: none;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="scene"></canvas>
+    <div class="hud">اسحبي للتدوير • قرّبي بالماوس • اضغطي للنبض ✨</div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.169.0/build/three.module.js"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from "three";
+
+        const loveLanguages = [
+            "أحبك", "I Love You", "Je t'aime", "Te amo", "Ti amo",
+            "Ich liebe dich", "愛してる", "사랑해", "我爱你", "Seni seviyorum",
+            "Eu te amo", "Я тебя люблю", "Ik hou van jou", "Jag älskar dig",
+            "Σ' αγαπώ", "Mahal kita", "ฉันรักคุณ", "Anh yêu em", "Aku cinta kamu",
+            "Kocham cię", "Miluji tě", "Szeretlek", "Te iubesc", "Jeg elsker dig",
+            "Rakastan sinua", "मैं तुमसे प्यार करता हूँ", "دوستت دارم", "אני אוהב אותך",
+            "Aloha wau iā ʻoe", "Volim te", "Obicham te", "T'estimo", "Mo nifẹ rẹ",
+            "Ndinokuda", "Kuyakuthanda", "Ek is lief vir jou", "Mən səni sevirəm",
+            "Maite zaitut", "Nakupenda", "Ndagukunda", "Aroha nui", "Ina sonki",
+            "Te quiero", "Wo ai ni", "Ngiyakuthanda", "Ke a go rata", "Es tevi mīlu",
+            "Aš tave myliu", "Ti vogghiu beni", "Ég elska þig", "Alofa atu",
+            "Rwy'n dy garu di", "Tha gaol agam ort", "Tá grá agam duit", "S'agapo",
+            "Je t'adore", "Te adoro"
+        ];
+
+        const canvas = document.getElementById("scene");
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x060004, 0.018);
+
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 200);
+        camera.position.set(0, 2.2, 16.2);
+
+        const universeGroup = new THREE.Group();
+        scene.add(universeGroup);
+
+        // خامة غبار ناعم جداً (بدون حواف نقاط حادة)
+        function createDustTexture() {
+            const c = document.createElement("canvas");
+            c.width = 64;
+            c.height = 64;
+            const ctx = c.getContext("2d");
+            const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            g.addColorStop(0, "rgba(255,255,255,1)");
+            g.addColorStop(0.28, "rgba(255,140,185,0.75)");
+            g.addColorStop(0.65, "rgba(255,25,95,0.22)");
+            g.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 64, 64);
+            const tex = new THREE.CanvasTexture(c);
+            tex.needsUpdate = true;
+            return tex;
+        }
+        const dustTex = createDustTexture();
+
+        // 1) الدوامة المجرية تحت القلب + ثقب مضيء في الوسط
+        const galaxyGroup = new THREE.Group();
+        galaxyGroup.position.set(0, -2.55, 0);
+        galaxyGroup.rotation.x = 0.24;
+        universeGroup.add(galaxyGroup);
+
+        const galaxyCount = 4600;
+        const galaxyGeo = new THREE.BufferGeometry();
+        const galaxyPos = new Float32Array(galaxyCount * 3);
+        const galaxyCol = new Float32Array(galaxyCount * 3);
+        const galaxyMeta = [];
+
+        for (let i = 0; i < galaxyCount; i++) {
+            const radius = 1.15 + Math.pow(Math.random(), 0.78) * 12.2;
+            const arm = i % 3;
+            const twist = radius * 0.72 + (arm * Math.PI * 2) / 3;
+            const spread = (Math.random() - 0.5) * (0.35 + radius * 0.085);
+            const angle = twist + spread;
+            const y = (Math.random() - 0.5) * 0.32 * (1 - radius / 15);
+
+            galaxyPos[i * 3] = Math.cos(angle) * radius;
+            galaxyPos[i * 3 + 1] = y;
+            galaxyPos[i * 3 + 2] = Math.sin(angle) * radius;
+
+            const tCol = Math.min(1, radius / 12);
+            const c = new THREE.Color().setHSL(
+                0.94 + (Math.random() - 0.5) * 0.05,
+                0.96,
+                0.68 - tCol * 0.32
+            );
+            galaxyCol[i * 3] = c.r;
+            galaxyCol[i * 3 + 1] = c.g;
+            galaxyCol[i * 3 + 2] = c.b;
+
+            galaxyMeta.push({ radius, angle, y, speed: 0.0028 / (0.4 + radius * 0.16) });
+        }
+
+        galaxyGeo.setAttribute("position", new THREE.BufferAttribute(galaxyPos, 3));
+        galaxyGeo.setAttribute("color", new THREE.BufferAttribute(galaxyCol, 3));
+
+        const galaxyPoints = new THREE.Points(
+            galaxyGeo,
+            new THREE.PointsMaterial({
+                map: dustTex,
+                size: 0.34,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.9,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            })
+        );
+        galaxyGroup.add(galaxyPoints);
+
+        // مركز الدوامة (قرص داكن بإطار مضيء)
+        const blackHole = new THREE.Mesh(
+            new THREE.SphereGeometry(0.78, 32, 32),
+            new THREE.MeshBasicMaterial({ color: 0x050003 })
+        );
+        galaxyGroup.add(blackHole);
+
+        const photonRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.78, 1.04, 48),
+            new THREE.MeshBasicMaterial({
+                color: 0xff5ca8,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.92
+            })
+        );
+        photonRing.rotation.x = -Math.PI / 2;
+        galaxyGroup.add(photonRing);
+
+        // 2) قلب من الغبار الناعم فوق الدوامة (ظهور تدريجي من الحواف للداخل)
+        function heartPoint3D(t, scale, zDepth) {
+            const x = 16 * Math.pow(Math.sin(t), 3);
+            const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+            return new THREE.Vector3(x * scale * 0.25, 2.35 + y * scale * 0.25, zDepth);
+        }
+
+        const heartGroup = new THREE.Group();
+        universeGroup.add(heartGroup);
+
+        const heartTotal = 3600;
+        const heartData = [];
+        const heartPos = new Float32Array(heartTotal * 3);
+        const heartCol = new Float32Array(heartTotal * 3);
+
+        for (let i = 0; i < heartTotal; i++) {
+            const t = Math.random() * Math.PI * 2;
+            const edgeBias = 1 - Math.pow(Math.random(), 2.2) * 0.88;
+            const z = (Math.random() - 0.5) * 2.1 * edgeBias;
+            const base = heartPoint3D(t, edgeBias, z);
+
+            heartData.push({
+                base,
+                revealOrder: (1 - edgeBias) + Math.random() * 0.18
+            });
+
+            const c = new THREE.Color().setHSL(
+                0.95 + (Math.random() - 0.5) * 0.04,
+                1.0,
+                0.52 + edgeBias * 0.24
+            );
+            heartCol[i * 3] = c.r;
+            heartCol[i * 3 + 1] = c.g;
+            heartCol[i * 3 + 2] = c.b;
+        }
+        heartData.sort((a, b) => a.revealOrder - b.revealOrder);
+
+        for (let i = 0; i < heartTotal; i++) {
+            heartPos[i * 3] = 0;
+            heartPos[i * 3 + 1] = -100;
+            heartPos[i * 3 + 2] = 0;
+        }
+
+        const heartGeo = new THREE.BufferGeometry();
+        heartGeo.setAttribute("position", new THREE.BufferAttribute(heartPos, 3));
+        heartGeo.setAttribute("color", new THREE.BufferAttribute(heartCol, 3));
+
+        const heartPoints = new THREE.Points(
+            heartGeo,
+            new THREE.PointsMaterial({
+                map: dustTex,
+                size: 0.36,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.96,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            })
+        );
+        heartGroup.add(heartPoints);
+
+        // 3) كلمات "أحبك" بلغات العالم تدور حول المجرة
+        function createTextTexture(text, glowing = false) {
+            const c = document.createElement("canvas");
+            c.width = 512;
+            c.height = 128;
+            const ctx = c.getContext("2d");
+
+            ctx.clearRect(0, 0, c.width, c.height);
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.font = glowing
+                ? "700 54px 'Cairo', 'Segoe UI', sans-serif"
+                : "600 45px 'Cairo', 'Segoe UI', sans-serif";
+
+            ctx.shadowColor = glowing ? "#ff3b82" : "#c80036";
+            ctx.shadowBlur = glowing ? 28 : 10;
+            ctx.fillStyle = glowing ? "#fff3f7" : "#ff2b55";
+            ctx.fillText(text, c.width / 2, c.height / 2);
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.needsUpdate = true;
+            return tex;
+        }
+
+        const wordSprites = [];
+        const wordCount = 42;
+
+        for (let i = 0; i < wordCount; i++) {
+            const text = loveLanguages[i % loveLanguages.length];
+            const normalTex = createTextTexture(text, false);
+            const shineTex = createTextTexture(text, true);
+
+            const mat = new THREE.SpriteMaterial({
+                map: normalTex,
+                transparent: true,
+                opacity: 0.88,
+                depthWrite: false
+            });
+            const sprite = new THREE.Sprite(mat);
+
+            const ring = i % 3;
+            const radius = 6.2 + ring * 2.45 + (Math.random() - 0.5) * 0.6;
+            const angle = (i / wordCount) * Math.PI * 2 + ring * 0.45;
+            const y = -2.2 + (Math.random() - 0.5) * 1.4;
+
+            sprite.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+            sprite.scale.set(3.2, 0.8, 1);
+
+            universeGroup.add(sprite);
+            wordSprites.push({
+                sprite,
+                normalTex,
+                shineTex,
+                radius,
+                angle,
+                y,
+                speed: (0.0026 - ring * 0.0004) * (ring === 1 ? -1 : 1)
+            });
+        }
+
+        // لمعة بالدور على كلمات مختارة فقط (مو كلها)
+        const shinyIndices = [0, 7, 14, 21, 28, 35];
+        let shineCursor = 0;
+
+        setInterval(() => {
+            wordSprites.forEach(item => {
+                item.sprite.material.map = item.normalTex;
+                item.sprite.material.opacity = 0.82;
+                item.sprite.scale.set(3.1, 0.78, 1);
+            });
+
+            for (let k = 0; k < 2; k++) {
+                const idx = shinyIndices[(shineCursor + k) % shinyIndices.length];
+                const item = wordSprites[idx];
+                if (!item) continue;
+                item.sprite.material.map = item.shineTex;
+                item.sprite.material.opacity = 1;
+                item.sprite.scale.set(3.85, 0.96, 1);
+            }
+            shineCursor = (shineCursor + 2) % shinyIndices.length;
+        }, 1050);
+
+        // 4) تحكم بالماوس / اللمس + نبض عند الضغط فقط
+        let isDragging = false;
+        let prevX = 0;
+        let prevY = 0;
+        let rotVelY = 0.0022;
+        let rotVelX = 0;
+        let dragDistance = 0;
+
+        canvas.addEventListener("pointerdown", (e) => {
+            isDragging = true;
+            dragDistance = 0;
+            prevX = e.clientX;
+            prevY = e.clientY;
+        });
+
+        window.addEventListener("pointermove", (e) => {
+            if (!isDragging) return;
+            const dx = e.clientX - prevX;
+            const dy = e.clientY - prevY;
+            dragDistance += Math.hypot(dx, dy);
+            prevX = e.clientX;
+            prevY = e.clientY;
+
+            rotVelY = dx * 0.006;
+            rotVelX = dy * 0.004;
+            universeGroup.rotation.y += rotVelY;
+            universeGroup.rotation.x = THREE.MathUtils.clamp(universeGroup.rotation.x + rotVelX, -0.65, 0.65);
+        });
+
+        window.addEventListener("pointerup", () => {
+            if (isDragging && dragDistance < 8) {
+                pulseEnergy = 1;
+            }
+            isDragging = false;
+        });
+
+        canvas.addEventListener("wheel", (e) => {
+            e.preventDefault();
+            camera.position.z = THREE.MathUtils.clamp(camera.position.z + e.deltaY * 0.01, 8, 28);
+        }, { passive: false });
+
+        let pulseEnergy = 0;
+        let revealProgress = 0;
+        const hAttr = heartGeo.attributes.position;
+        const gAttr = galaxyGeo.attributes.position;
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            revealProgress = Math.min(1, revealProgress + 0.0032);
+            const activeCount = Math.floor(revealProgress * heartTotal);
+
+            pulseEnergy = Math.max(0, pulseEnergy - 0.025);
+            const pulseScale = 1 + Math.sin(pulseEnergy * Math.PI) * 0.14;
+
+            for (let i = 0; i < heartTotal; i++) {
+                if (i < activeCount) {
+                    const p = heartData[i].base;
+                    hAttr.array[i * 3] = p.x * pulseScale;
+                    hAttr.array[i * 3 + 1] = (p.y - 2.35) * pulseScale + 2.35;
+                    hAttr.array[i * 3 + 2] = p.z * pulseScale;
+                } else {
+                    hAttr.array[i * 3 + 1] = -100;
+                }
+            }
+            hAttr.needsUpdate = true;
+
+            for (let i = 0; i < galaxyCount; i++) {
+                const m = galaxyMeta[i];
+                m.angle += m.speed;
+                gAttr.array[i * 3] = Math.cos(m.angle) * m.radius;
+                gAttr.array[i * 3 + 2] = Math.sin(m.angle) * m.radius;
+            }
+            gAttr.needsUpdate = true;
+
+            for (const item of wordSprites) {
+                item.angle += item.speed;
+                item.sprite.position.x = Math.cos(item.angle) * item.radius;
+                item.sprite.position.z = Math.sin(item.angle) * item.radius;
+            }
+
+            if (!isDragging) {
+                universeGroup.rotation.y += rotVelY;
+                rotVelY = THREE.MathUtils.lerp(rotVelY, 0.002, 0.02);
+                universeGroup.rotation.x = THREE.MathUtils.lerp(universeGroup.rotation.x, 0.08, 0.02);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        window.addEventListener("resize", () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
